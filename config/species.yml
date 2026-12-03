@@ -1,0 +1,22 @@
+# Espécies monitoradas (nome científico aceito) e a área de interesse.
+# A área padrão cobre o Atlântico Sul ocidental (costa brasileira) por ser onde o projeto foca.
+region:
+  name: Costa brasileira e Atlântico Sul ocidental
+  bbox: {min_lon: -55.0, max_lon: -25.0, min_lat: -35.0, max_lat: 6.0}
+
+species:
+  - {canonical: Carcharhinus leucas,    common: tubarão-cabeça-chata}
+  - {canonical: Galeocerdo cuvier,      common: tubarão-tigre}
+  - {canonical: Carcharodon carcharias, common: tubarão-branco}
+  - {canonical: Sphyrna lewini,         common: tubarão-martelo-recortado}
+  - {canonical: Sphyrna mokarran,       common: tubarão-martelo-gigante}
+  - {canonical: Rhincodon typus,        common: tubarão-baleia}
+  - {canonical: Carcharias taurus,      common: tubarão-mangona}
+  - {canonical: Prionace glauca,        common: tubarão-azul}
+  - {canonical: Isurus oxyrinchus,      common: tubarão-anequim}
+  - {canonical: Ginglymostoma cirratum, common: tubarão-lixa}
+
+quality:
+  max_coordinate_uncertainty_m: 50000   # a grade do gold é de 1° (~110 km); incerteza maior que 50 km borra a célula
+  min_year: 1800
+  excluded_basis_of_record: [FOSSIL_SPECIMEN, FossilSpecimen]   # dentes fósseis aparecem no GBIF
