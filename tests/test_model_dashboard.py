@@ -128,3 +128,33 @@ def test_sem_emojis_no_projeto():
         if EMOJI.search(path.read_text(encoding="utf-8")):
             offenders.append(str(path.relative_to(ROOT)))
     assert offenders == []
+
+
+def test_avaliacao_nao_depende_da_ordem_das_linhas():
+    # O DuckDB devolve as linhas em ordem variavel; o resultado do modelo nao pode mudar com isso.
+    cm, effort = cells(seed=3, per_block=100)
+    a = model.evaluate(model.make_table(cm, "Galeocerdo cuvier", effort), n_splits=4)
+    b = model.evaluate(model.make_table(cm.sample(frac=1, random_state=1),
+                                        "Galeocerdo cuvier", effort.sample(frac=1, random_state=2)), n_splits=4)
+    assert a == b
+
+
+def test_mapa_com_ano_inteiro_nao_perde_registros_sem_mes():
+    import logic
+    clean = pd.DataFrame({"canonical_name": ["X y"] * 4, "month": [1, 6, None, None],
+                          "latitude": [-10.0, -11.0, -12.0, -13.0], "longitude": [-35.0] * 4,
+                          "year": [2000] * 4, "source": ["OBIS"] * 4, "dataset_id": ["d"] * 4})
+    assert len(logic.map_points(clean, "X y", (1, 12))) == 4
+    assert len(logic.map_points(clean, "X y", (1, 3))) == 1
+    assert logic.month_coverage(clean, "X y") == {"total": 4, "sem_mes": 2}
+
+
+def test_painel_sabe_se_os_dados_sao_simulados(lake_root, tmp_path):
+    import logic
+    from sharklake.pipeline import SIMULATED_MARKER
+    assert logic.load_all(lake_root)["simulated"] is False
+    (lake_root / SIMULATED_MARKER).write_text("x", encoding="utf-8")
+    try:
+        assert logic.load_all(lake_root)["simulated"] is True
+    finally:
+        (lake_root / SIMULATED_MARKER).unlink()

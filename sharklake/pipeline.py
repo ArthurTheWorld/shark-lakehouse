@@ -6,6 +6,9 @@ from pathlib import Path
 from . import gold, lake, quality, sources
 from .config import Config
 
+# Arquivo criado pelo `demo` na raiz dos dados. O painel usa para avisar que os numeros nao sao reais.
+SIMULATED_MARKER = "SIMULADO.txt"
+
 
 def run_collect(cfg: Config, root: Path, get: sources.GetJson, which=("OBIS", "GBIF"),
                 max_records: int | None = None, log=print) -> dict:

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import gold, lake, model, pipeline, simulate, sources
 from .config import load
+from .pipeline import SIMULATED_MARKER
 
 
 def main(argv=None) -> None:
@@ -25,6 +26,8 @@ def main(argv=None) -> None:
     root, cfg = Path(args.root), load()
 
     if args.cmd == "collect":
+        if (root / SIMULATED_MARKER).exists():
+            print(f"AVISO: {root} tem dados simulados do demo. Use outra pasta (--root) para dados reais.")
         print(json.dumps(pipeline.run_collect(cfg, root, sources.http_get_json, max_records=args.max_records), indent=2))
     elif args.cmd == "build":
         print(json.dumps(pipeline.run_build(cfg, root), indent=2, default=str))
@@ -35,6 +38,8 @@ def main(argv=None) -> None:
     elif args.cmd == "demo":
         data = simulate.make_records(cfg, n_per_species=args.n)
         print("AVISO: dados SIMULADOS, não são registros de tubarões.")
+        root.mkdir(parents=True, exist_ok=True)
+        (root / SIMULATED_MARKER).write_text("dados gerados por `python -m sharklake demo`" + chr(10), encoding="utf-8")
         pipeline.run_collect(cfg, root, simulate.fake_get(data), log=print)
         print(json.dumps(pipeline.run_build(cfg, root), indent=2, default=str))
         print(json.dumps(pipeline.summarize(root)["dedupe"], indent=2))

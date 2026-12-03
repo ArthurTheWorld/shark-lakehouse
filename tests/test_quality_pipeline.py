@@ -151,3 +151,11 @@ def test_grade_e_esforco(tmp_path):
     cell = con.execute("select canonical_name, cell_lat, cell_lon, n_records from cell_month order by 1").fetchall()
     assert cell == [("Carcharodon carcharias", -8.5, -34.5, 1), ("Galeocerdo cuvier", -8.5, -34.5, 3)]
     assert con.execute("select effort_records from cell_effort").fetchone()[0] == 4
+
+
+def test_cli_importa_e_mostra_ajuda():
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-m", "sharklake", "--help"], capture_output=True, text=True,
+                       cwd=__import__("pathlib").Path(__file__).resolve().parent.parent)
+    assert r.returncode == 0, r.stderr

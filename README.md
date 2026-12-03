@@ -77,7 +77,7 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
 
 ## O que está validado e o que não está
 
-**Validado** (59 testes, `python -m pytest`):
+**Validado** (63 testes, `python -m pytest`):
 
 - Paginação (cursor do OBIS, offset e limite de 100.000 do GBIF), retry com backoff exponencial,
   erro 4xx que não repete, uma espécie com erro que não derruba as outras.
@@ -86,8 +86,12 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
   e evolução de schema no Iceberg.
 - Deduplicação e prioridade de fonte; grade espacial e esforço.
 - Modelo: esforço sem vazamento, validação aleatória inflada sobre dados com autocorrelação espacial,
-  controle negativo (sem sinal, AUC perto de 0,5), determinismo.
-- Painel sobe sem exceção, com e sem lago; o projeto não contém emojis.
+  controle negativo (sem sinal, AUC perto de 0,5), determinismo. O determinismo tinha um furo: o
+  DuckDB não garante a ordem das linhas, e o sorteio dos folds e o subsample do boosting dependem
+  dela, então o mesmo lago dava AUCs diferentes a cada execução. A tabela do modelo agora é
+  ordenada antes da avaliação, e há teste que embaralha as linhas e exige o mesmo resultado.
+- Painel sobe sem exceção, com e sem lago, avisa quando o lago veio de `demo` (dados simulados) e o
+  mapa não descarta registros sem mês; o projeto não contém emojis.
 - **Coleta nas APIs reais** (dezembro de 2026, `collect --max-records 200`, 10 espécies): OBIS
   devolveu 522 registros e GBIF 1.843, sem erro de rede ou de paginação. O build aceitou 2.321 e
   mandou 44 para a quarentena:
@@ -106,8 +110,9 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
 
 - **Coleta completa.** Só a coleta pequena (até 200 registros por espécie e fonte) foi executada;
   a coleta sem limite ainda não.
-- **Resultados do modelo em dados reais.** Os números de qualquer execução em `demo` vêm de dados
-  simulados e **não dizem nada sobre tubarões**. Rode com dados reais antes de citar um número.
+- **Resultados do modelo em dados reais.** O modelo já rodou sobre a coleta pequena, mas a amostra
+  é pequena demais para citar números aqui. Os números de qualquer execução em `demo` vêm de dados
+  simulados e **não dizem nada sobre tubarões**.
 - A regra "ponto em terra" (um tubarão registrado no meio do continente) **não existe**: exigiria um
   polígono de costa. Fica como próximo passo.
 - O painel foi testado com o framework de testes do Streamlit e visualmente em captura de tela; o
@@ -118,8 +123,8 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
 ```
 config/species.yml     espécies, região e limites de qualidade
 sharklake/             sources, quality, lake (Iceberg), gold, model, pipeline, simulate, CLI
-dashboard/             app.py (Streamlit) e logic.py (testável)
-tests/                 58 testes
+dashboard/             app.py (Streamlit), logic.py (testável) e components/ (tanque em ASCII)
+tests/                 63 testes
 ```
 
 ## Créditos e termos
@@ -127,5 +132,10 @@ tests/                 58 testes
 Dados: [OBIS](https://obis.org) e [GBIF](https://www.gbif.org). Cada conjunto de dados tem sua
 própria licença e exige citação; confira antes de redistribuir. **Os dados não fazem parte deste
 repositório** (`data/` está no `.gitignore`).
+
+O tanque animado no topo do painel usa o kit `ocean` do
+[asciify-engine](https://www.npmjs.com/package/asciify-engine) (licença MIT), empacotado em
+`dashboard/components/shark_tank.js`; a licença está em
+`dashboard/components/LICENSE-asciify-engine.txt` e o código de entrada em `shark_tank_entry.js`.
 
 Autor: Luiz Arthur Rufino Rodrigues, [@ArthurTheWorld](https://github.com/ArthurTheWorld)

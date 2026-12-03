@@ -1,10 +1,28 @@
 [theme]
 base = "dark"
-primaryColor = "#3fd0c9"
-backgroundColor = "#06141f"
-secondaryBackgroundColor = "#0c2233"
-textColor = "#d8e8f0"
-font = "sans serif"
+primaryColor = "#BF5FFF"
+linkColor = "#BF5FFF"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#111111"
+textColor = "#EDEDED"
+borderColor = "#2A2A2A"
+codeBackgroundColor = "#111111"
+codeTextColor = "#EDEDED"
+font = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+headingFont = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@500;600&display=swap"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+headingFontSizes = ["2.6rem", "1.25rem", "1.05rem", "1rem", "0.95rem", "0.9rem"]
+headingFontWeights = [600, 600, 500, 500, 500, 500]
+metricValueFontSize = "2rem"
+metricValueFontWeight = 500
+baseRadius = "none"
+showWidgetBorder = true
+showSidebarBorder = false
+dataframeHeaderBackgroundColor = "#111111"
+dataframeHeaderTextColor = "#A3A3A3"
+dataframeBorderColor = "#2A2A2A"
+chartCategoricalColors = ["#BF5FFF", "#D4D4D4", "#7A7A7A", "#4A4A4A"]
+paddingTop = "1rem"
 
 [server]
 headless = true

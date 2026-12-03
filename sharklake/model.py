@@ -37,7 +37,9 @@ def make_table(cell_month: pd.DataFrame, species: str, effort: pd.DataFrame) -> 
     df["log_effort"] = np.log1p(df["effort_others"])
     df["block"] = (np.floor(df["cell_lat"] / BLOCK_DEG).astype(int).astype(str) + "_"
                    + np.floor(df["cell_lon"] / BLOCK_DEG).astype(int).astype(str))
-    return df.reset_index(drop=True)
+    # O DuckDB nao garante a ordem das linhas. O sorteio dos folds e o subsample do boosting
+    # dependem da ordem, entao sem ordenar o mesmo lago dava AUCs diferentes a cada execucao.
+    return df.sort_values(["cell_lat", "cell_lon", "month"], kind="mergesort").reset_index(drop=True)
 
 
 def _models(seed: int):
