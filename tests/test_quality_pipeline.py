@@ -159,3 +159,24 @@ def test_cli_importa_e_mostra_ajuda():
     r = subprocess.run([sys.executable, "-m", "sharklake", "--help"], capture_output=True, text=True,
                        cwd=__import__("pathlib").Path(__file__).resolve().parent.parent)
     assert r.returncode == 0, r.stderr
+
+
+def test_lago_antigo_ganha_as_colunas_de_precisao_sem_perder_dados(tmp_path):
+    cat = lake.open_catalog(tmp_path)
+    old = [f for f in lake.OCC_FIELDS if f[0] not in ("event_date_raw", "date_precision", "date_suspect_default")]
+    cat.create_table(lake.OCC, schema=lake._schema(old))                    # lago criado antes da flag
+    t = cat.load_table(lake.OCC)
+    t.append(lake._to_arrow([quality.normalize(rec())], old))
+    first = t.current_snapshot().snapshot_id
+    lake.ensure_tables(cat)
+    cols = lake.read(cat).column_names
+    assert {"event_date_raw", "date_precision", "date_suspect_default"} <= set(cols)
+    assert lake.read(cat).to_pydict()["date_precision"] == [None]           # linha antiga: coluna nula
+    new = quality.normalize(rec(source_record_id="2", event_date_raw="1988-01-01", date_precision="day",
+                                date_suspect_default=True))
+    assert lake.upsert_occurrences(cat, [new]) == {"inserted": 1, "updated": 0}
+    d = lake.read(cat).to_pydict()
+    assert sorted(zip(d["source_record_id"], d["date_suspect_default"]), key=lambda x: x[0]) == [("1", None), ("2", True)]
+    assert lake.read(cat, snapshot_id=first).num_rows == 1                 # snapshot antigo continua legivel
+    again = dict(quality.normalize(rec()), date_precision="day")            # atualizar linha ANTIGA tambem funciona
+    assert lake.upsert_occurrences(cat, [again]) == {"inserted": 0, "updated": 1}

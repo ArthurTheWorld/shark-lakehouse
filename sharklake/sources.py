@@ -10,7 +10,7 @@ from __future__ import annotations
 import gzip
 import json
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -134,35 +134,86 @@ def _num(v):
     return f if f == f and f not in (float("inf"), float("-inf")) else None
 
 
-def _date_parts(rec: dict):
-    """Aceita eventDate ISO (inclusive intervalo 'a/b', usa o início) ou year/month/day soltos."""
-    raw = _pick(rec, "eventDate", "date_start")
-    if isinstance(raw, (int, float)):  # OBIS devolve date_start em milissegundos epoch
+DATE_FORMATS = ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d")
+
+
+def _parse_iso(text: str):
+    """Uma data ISO -> (ano, mes, date|None, precisao). Precisao: day, month, year ou none."""
+    text = text.strip()
+    for fmt in DATE_FORMATS:
         try:
-            d = datetime.fromtimestamp(raw / 1000, tz=timezone.utc).date()
-            return d.year, d.month, d
-        except (OverflowError, OSError, ValueError):
-            raw = None
-    if isinstance(raw, str):
-        head = raw.split("/")[0].strip()
-        for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-            try:
-                d = datetime.strptime(head, fmt).date()
-                return d.year, d.month, d
-            except ValueError:
-                continue
+            d = datetime.strptime(text, fmt).date()
+            return d.year, d.month, d, "day"
+        except ValueError:
+            continue
+    try:
+        y = int(text[:4])
+    except ValueError:
+        return None, None, None, "none"
+    if len(text) >= 7 and text[4] == "-":
         try:
-            y = int(head[:4])
-            m = int(head[5:7]) if len(head) >= 7 and head[4] == "-" else None
-            return y, m, None
+            return y, int(text[5:7]), None, "month"
         except ValueError:
             pass
-    y = _pick(rec, "year", "date_year")
-    m = _pick(rec, "month")
+    return y, None, None, "year"
+
+
+def _int_or_none(v):
     try:
-        return (int(y) if y is not None else None, int(m) if m is not None else None, None)
+        return int(v) if v is not None and str(v).strip() != "" else None
     except (TypeError, ValueError):
-        return None, None, None
+        return None
+
+
+def date_info(rec: dict) -> dict:
+    """Le a data do registro sem fingir precisao que ela nao tem.
+
+    Devolve year, month, event_date, event_date_raw (como a fonte mandou), date_precision
+    (day, month, year, range ou none) e date_suspect_default: data exata em 1o de janeiro,
+    que costuma ser o preenchimento padrao de quem so sabia o ano.
+    Intervalo 'a/b' usa o inicio para ano e mes; se as duas pontas forem o mesmo dia, conta como dia.
+    """
+    out = {"year": None, "month": None, "event_date": None, "event_date_raw": None, "date_precision": "none"}
+    raw = _pick(rec, "eventDate", "date_start")
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):   # OBIS: date_start em ms epoch
+        out["event_date_raw"] = str(raw)
+        try:
+            d = datetime.fromtimestamp(raw / 1000, tz=timezone.utc).date()
+            out.update(year=d.year, month=d.month, event_date=d, date_precision="day")
+        except (OverflowError, OSError, ValueError):
+            raw = None
+    elif isinstance(raw, str) and raw.strip():
+        out["event_date_raw"] = raw
+        parts = [p for p in raw.split("/") if p.strip()]
+        y, m, d, prec = _parse_iso(parts[0])
+        if len(parts) > 1 and y is not None:
+            end = _parse_iso(parts[1])
+            if not (prec == "day" and end[3] == "day" and end[2] == d):
+                prec, d = "range", (d if prec == "day" else None)
+        out.update(year=y, month=m, event_date=d, date_precision=prec)
+    if out["year"] is None:   # sem eventDate legivel: campos soltos year/month/day
+        y = _int_or_none(_pick(rec, "year", "date_year"))
+        m = _int_or_none(_pick(rec, "month"))
+        dd = _int_or_none(_pick(rec, "day"))
+        if y is not None:
+            prec, d = ("month" if m else "year"), None
+            if m and dd:
+                try:
+                    d, prec = date(y, m, dd), "day"
+                except ValueError:
+                    pass
+            if out["event_date_raw"] is None:
+                out["event_date_raw"] = "-".join(str(v) for v in (y, m, dd) if v is not None)
+            out.update(year=y, month=m, event_date=d, date_precision=prec)
+    d = out["event_date"]
+    out["date_suspect_default"] = bool(out["date_precision"] == "day" and d and d.month == 1 and d.day == 1)
+    return out
+
+
+def _date_parts(rec: dict):
+    """(ano, mes, data) do registro; ver date_info para a precisao."""
+    i = date_info(rec)
+    return i["year"], i["month"], i["event_date"]
 
 
 def canonical_name(name: str | None) -> str | None:
@@ -176,12 +227,14 @@ def canonical_name(name: str | None) -> str | None:
 
 
 def parse_obis(rec: dict, species_query: str, fetched_at: str) -> dict:
-    y, m, d = _date_parts(rec)
+    di = date_info(rec)
     return {
         "source": "OBIS", "source_record_id": str(_pick(rec, "id", "occurrenceID") or ""),
         "scientific_name": _pick(rec, "scientificName", "species"),
         "latitude": _num(_pick(rec, "decimalLatitude")), "longitude": _num(_pick(rec, "decimalLongitude")),
-        "event_date": d, "year": y, "month": m,
+        "event_date": di["event_date"], "year": di["year"], "month": di["month"],
+        "event_date_raw": di["event_date_raw"], "date_precision": di["date_precision"],
+        "date_suspect_default": di["date_suspect_default"],
         "depth_m": _num(_pick(rec, "depth", "minimumDepthInMeters")),
         "coordinate_uncertainty_m": _num(_pick(rec, "coordinateUncertaintyInMeters")),
         "basis_of_record": _pick(rec, "basisOfRecord"), "dataset_id": _pick(rec, "dataset_id", "datasetID"),
@@ -192,14 +245,16 @@ def parse_obis(rec: dict, species_query: str, fetched_at: str) -> dict:
 
 
 def parse_gbif(rec: dict, species_query: str, fetched_at: str) -> dict:
-    y, m, d = _date_parts(rec)
+    di = date_info(rec)
     return {
         "source": "GBIF", "source_record_id": str(_pick(rec, "key", "gbifID") or ""),
         # "species" e o nome aceito ja interpretado pelo GBIF. "scientificName" pode vir como
         # codigo BOLD (registro de DNA) ou com grafia errada da fonte original.
         "scientific_name": _pick(rec, "species", "scientificName"),
         "latitude": _num(_pick(rec, "decimalLatitude")), "longitude": _num(_pick(rec, "decimalLongitude")),
-        "event_date": d, "year": y, "month": m,
+        "event_date": di["event_date"], "year": di["year"], "month": di["month"],
+        "event_date_raw": di["event_date_raw"], "date_precision": di["date_precision"],
+        "date_suspect_default": di["date_suspect_default"],
         "depth_m": _num(_pick(rec, "depth")),
         "coordinate_uncertainty_m": _num(_pick(rec, "coordinateUncertaintyInMeters")),
         "basis_of_record": _pick(rec, "basisOfRecord"), "dataset_id": _pick(rec, "datasetKey"),

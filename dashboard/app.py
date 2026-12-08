@@ -133,8 +133,8 @@ with t_over:
     note = ("Sazonalidade de registros não é sazonalidade de tubarões: mergulho, pesquisa e pesca também "
             "variam ao longo do ano.")
     if jan:
-        note += (f" {fmt(jan)} registros desta espécie têm data em 1º de janeiro ou só um intervalo de datas; "
-                 "em geral, só o ano era conhecido, então a barra de janeiro está inflada.")
+        note += (f" {fmt(jan)} registros desta espécie estão marcados com data suspeita (1º de janeiro exato) "
+                 "ou só um intervalo de datas; em geral, só o ano era conhecido, então a barra de janeiro está inflada.")
     right.caption(note)
 
     with st.expander("Tabela por espécie", icon=":material/table:"):
@@ -198,6 +198,15 @@ with t_quality:
         })
     else:
         st.caption("Nenhum registro foi para a quarentena nesta carga.")
+    prec = logic.date_precision_counts(data["clean"])
+    if len(prec):
+        st.dataframe(prec, hide_index=True, width="stretch", column_config={
+            "precisao": st.column_config.TextColumn("Precisão da data"),
+            "registros": st.column_config.NumberColumn("Registros únicos", format="localized"),
+            "em_1_jan": st.column_config.NumberColumn("Em 1º de janeiro", format="localized"),
+        })
+        st.caption("A data não é barrada: o registro fica, com a precisão marcada. 1º de janeiro exato "
+                   "costuma ser preenchimento padrão de quem só sabia o ano.")
     fossils = int((q["reject_reason"] == "fossil_or_excluded_basis").sum()) if len(q) else 0
     st.caption(f"Fósseis barrados nesta carga: {fmt(fossils)}. A regra existe porque dentes fósseis aparecem "
                "no GBIF como registros de espécies atuais.")

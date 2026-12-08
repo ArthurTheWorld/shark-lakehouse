@@ -158,3 +158,21 @@ def test_painel_sabe_se_os_dados_sao_simulados(lake_root, tmp_path):
         assert logic.load_all(lake_root)["simulated"] is True
     finally:
         (lake_root / SIMULATED_MARKER).unlink()
+
+
+def test_painel_usa_a_flag_de_data():
+    sys.path.insert(0, str(ROOT / "dashboard"))
+    import logic
+    sp = "Carcharhinus leucas"
+    clean = pd.DataFrame({
+        "canonical_name": [sp] * 5, "month": [1, 1, 1, 1, 3],
+        "event_date": [pd.Timestamp("1988-01-01"), pd.Timestamp("1988-01-01"), pd.Timestamp("2001-01-15"), None,
+                       pd.Timestamp("2001-03-01")],
+        "date_precision": ["day", "range", "day", "month", "day"],
+        "date_suspect_default": [True, False, False, False, False],
+    })
+    assert logic.january_artifacts(clean, sp) == 2              # 1o de janeiro exato + intervalo; so-mes nao conta
+    t = logic.date_precision_counts(clean)
+    assert dict(zip(t["precisao"], t["registros"])) == {"Dia exato": 3, "Só mês": 1, "Intervalo de datas": 1}
+    assert int(t["em_1_jan"].sum()) == 1
+    assert logic.january_artifacts(clean.drop(columns=["date_precision", "date_suspect_default"]), sp) == 3

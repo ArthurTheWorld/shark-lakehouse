@@ -42,6 +42,35 @@ def test_datas(raw, expected):
     assert sources._date_parts(raw) == expected
 
 
+@pytest.mark.parametrize("raw,precision,suspect,ev", [
+    ({"eventDate": "2019-03-04"}, "day", False, date(2019, 3, 4)),
+    ({"eventDate": "2019-03"}, "month", False, None),
+    ({"eventDate": "2019"}, "year", False, None),
+    ({"eventDate": "2019-03-04/2019-03-09"}, "range", False, date(2019, 3, 4)),
+    ({"eventDate": "2019-03-04/2019-03-04"}, "day", False, date(2019, 3, 4)),   # mesmo dia nas duas pontas
+    ({"eventDate": "lixo"}, "none", False, None),
+    ({}, "none", False, None),
+    ({"date_start": 567993600000}, "day", True, date(1988, 1, 1)),                # epoch ms em 1o de janeiro
+    ({"year": 2001, "month": 7, "day": 15}, "day", False, date(2001, 7, 15)),   # campos soltos viram data
+    ({"year": 2001, "month": 2, "day": 30}, "month", False, None),              # dia invalido nao inventa data
+    ({"year": 2001}, "year", False, None),
+    # trechos reais do GBIF (tubarao-cabeca-chata, 1988)
+    ({"eventDate": "1988-01-01", "year": 1988, "month": 1, "day": 1}, "day", True, date(1988, 1, 1)),
+    ({"eventDate": "1988-01-01/1989-12-31", "year": 1988}, "range", False, date(1988, 1, 1)),
+])
+def test_precisao_da_data(raw, precision, suspect, ev):
+    i = sources.date_info(raw)
+    assert (i["date_precision"], i["date_suspect_default"], i["event_date"]) == (precision, suspect, ev)
+
+
+def test_data_crua_fica_como_a_fonte_mandou():
+    assert sources.date_info({"eventDate": "1988-01-01/1989-12-31"})["event_date_raw"] == "1988-01-01/1989-12-31"
+    assert sources.date_info({"year": 2001, "month": 7})["event_date_raw"] == "2001-7"
+    assert sources.date_info({})["event_date_raw"] is None
+    g = sources.parse_gbif({"key": 1, "species": "Carcharhinus leucas", "eventDate": "1988-01-01"}, "x", "t")
+    assert g["date_precision"] == "day" and g["date_suspect_default"] is True and g["event_date_raw"] == "1988-01-01"
+
+
 @pytest.mark.parametrize("name,expected", [
     ("Carcharodon carcharias (Linnaeus, 1758)", "Carcharodon carcharias"),
     ("carcharhinus LEUCAS", "Carcharhinus leucas"),

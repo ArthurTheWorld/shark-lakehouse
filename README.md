@@ -41,6 +41,11 @@ GBIF (offset) ─┘                                       └─ silver.quarant
   de quilômetros.
 - **Deduplicação**: o OBIS republica dados no GBIF. O mesmo avistamento chega duas vezes, com ids
   diferentes. A chave é espécie + coordenada (4 casas) + data, e em duplicata fica o registro do OBIS.
+- **Precisão da data**: cada registro guarda a data como a fonte mandou (`event_date_raw`), a
+  precisão (`date_precision`: dia, mês, ano, intervalo ou nenhuma) e a flag `date_suspect_default`,
+  ligada quando a data exata cai em 1º de janeiro, o preenchimento comum de quem só sabia o ano. A
+  data não vai para a quarentena: o registro fica, marcado, e o painel usa a flag para avisar que a
+  barra de janeiro está inflada.
 - **Esforço amostral**: registros de *outras* espécies na mesma célula e mês, usados como proxy de
   quantos observadores havia ali.
 
@@ -77,13 +82,16 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
 
 ## O que está validado e o que não está
 
-**Validado** (63 testes, `python -m pytest`):
+**Validado** (79 testes, `python -m pytest`):
 
 - Paginação (cursor do OBIS, offset e limite de 100.000 do GBIF), retry com backoff exponencial,
   erro 4xx que não repete, uma espécie com erro que não derruba as outras.
-- Cada uma das 11 regras de qualidade, formatos de data (ISO, intervalo, ano só, epoch em ms).
+- Cada uma das 11 regras de qualidade, formatos de data (ISO, intervalo, ano só, epoch em ms,
+  campos separados) e a precisão de cada um.
 - Pipeline de ponta a ponta com contagens exatas, **idempotência** do build, upsert, **time travel**
-  e evolução de schema no Iceberg.
+  e evolução de schema no Iceberg, inclusive num lago criado antes das colunas novas (a pyiceberg
+  0.12 falha no upsert sobre arquivos sem a coluna, então o lago é regravado uma vez quando ganha
+  colunas).
 - Deduplicação e prioridade de fonte; grade espacial e esforço.
 - Modelo: esforço sem vazamento, validação aleatória inflada sobre dados com autocorrelação espacial,
   controle negativo (sem sinal, AUC perto de 0,5), determinismo. O determinismo tinha um furo: o
@@ -99,6 +107,12 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
     50 km.
   - `invalid_date`: 1 (OBIS). O `eventDate` vem como `10/16/1911` (mês/dia/ano) e o parser lê o "10"
     como ano. É limitação do parser de datas, não do dado; fica como próximo passo.
+- **Precisão da data na coleta real**: 91 registros únicos do tubarão-cabeça-chata têm data em
+  1º de janeiro de 1988. Com a flag, 75 são data exata em 1º de janeiro (marcados como suspeitos)
+  e 16 são o intervalo `1988-01-01/1989-12-31`. As colunas novas entraram no lago existente por
+  evolução de schema, com teste. O parser também passou a montar a data a partir de ano, mês e dia
+  em campos separados: 11 registros do OBIS ganharam data, bateram com a cópia no GBIF, e os
+  registros únicos foram de 1.838 para 1.833.
 - A primeira coleta real mostrou um campo errado: no GBIF, `scientificName` às vezes traz um código
   de DNA (`BOLD:AAA6060`) ou o nome com grafia errada (`Sphyrna leweni`), o que mandava 51 registros
   válidos para a quarentena. O `parse_gbif` passou a ler primeiro o campo `species`, que vem com o
@@ -124,7 +138,7 @@ Se algum campo vier diferente do esperado na primeira coleta real, ajuste os `_p
 config/species.yml     espécies, região e limites de qualidade
 sharklake/             sources, quality, lake (Iceberg), gold, model, pipeline, simulate, CLI
 dashboard/             app.py (Streamlit), logic.py (testável) e components/ (tanque em ASCII)
-tests/                 63 testes
+tests/                 79 testes
 ```
 
 ## Créditos e termos

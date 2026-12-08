@@ -113,7 +113,26 @@ def funnel(data: dict) -> pd.DataFrame:
 
 
 def january_artifacts(clean: pd.DataFrame, species: str) -> int:
-    """Registros em janeiro cuja data e 1o de janeiro ou um intervalo: em geral so o ano era conhecido."""
+    """Registros que caem em janeiro sem ser janeiro de verdade: data exata em 1o de janeiro
+    (padrao de quem so sabia o ano) ou intervalo que comeca em janeiro."""
     s = clean[(clean["canonical_name"] == species) & (clean["month"] == 1)]
-    d = pd.to_datetime(s["event_date"], errors="coerce")
-    return int((d.isna() | (d.dt.day == 1)).sum())
+    if "date_precision" not in s.columns:   # lago antigo, sem a flag: cai na heuristica
+        d = pd.to_datetime(s["event_date"], errors="coerce")
+        return int((d.isna() | (d.dt.day == 1)).sum())
+    return int((s["date_suspect_default"].fillna(False).astype(bool) | (s["date_precision"] == "range")).sum())
+
+
+PRECISION_PT = {"day": "Dia exato", "month": "Só mês", "year": "Só ano", "range": "Intervalo de datas",
+                "none": "Sem data"}
+
+
+def date_precision_counts(clean: pd.DataFrame) -> pd.DataFrame:
+    """Quantos registros unicos tem cada precisao de data, e quantos dias exatos caem em 1o de janeiro."""
+    if "date_precision" not in clean.columns:
+        return pd.DataFrame(columns=["precisao", "registros", "em_1_jan"])
+    t = clean.assign(p=clean["date_precision"].fillna("none"),
+                     j=clean["date_suspect_default"].fillna(False).astype(bool))
+    out = t.groupby("p").agg(registros=("p", "size"), em_1_jan=("j", "sum")).reset_index()
+    out["ordem"] = out["p"].map({k: i for i, k in enumerate(PRECISION_PT)})
+    out["precisao"] = out["p"].map(PRECISION_PT).fillna(out["p"])
+    return out.sort_values("ordem")[["precisao", "registros", "em_1_jan"]].reset_index(drop=True)

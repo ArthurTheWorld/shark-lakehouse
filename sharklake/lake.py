@@ -12,7 +12,7 @@ import pyarrow as pa
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.exceptions import NoSuchTableError
 from pyiceberg.schema import Schema
-from pyiceberg.types import DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
+from pyiceberg.types import BooleanType, DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
 
 OCC = "silver.occurrence"
 QUAR = "silver.quarantine"
@@ -26,6 +26,9 @@ OCC_FIELDS = [
     ("basis_of_record", StringType(), False), ("dataset_id", StringType(), False),
     ("country_code", StringType(), False), ("dedupe_key", StringType(), True),
     ("fetched_at", TimestamptzType(), False),
+    # Precisao da data: a fonte pode mandar so o ano, um intervalo ou 1o de janeiro como padrao.
+    ("event_date_raw", StringType(), False), ("date_precision", StringType(), False),
+    ("date_suspect_default", BooleanType(), False),
 ]
 QUAR_FIELDS = [
     ("source", StringType(), True), ("source_record_id", StringType(), False),
@@ -40,7 +43,7 @@ def _schema(fields) -> Schema:
 
 def _arrow_schema(fields) -> pa.Schema:
     conv = {"string": pa.string(), "double": pa.float64(), "date": pa.date32(), "int": pa.int32(),
-            "timestamptz": pa.timestamp("us", tz="UTC")}
+            "timestamptz": pa.timestamp("us", tz="UTC"), "boolean": pa.bool_()}
     return pa.schema([pa.field(n, conv[str(t)], nullable=not req) for n, t, req in fields])
 
 
@@ -52,11 +55,20 @@ def open_catalog(root: Path) -> SqlCatalog:
 
 
 def ensure_tables(cat):
+    """Cria as tabelas que faltam e, num lago antigo, adiciona as colunas novas (evolucao de schema)."""
     for name, fields in ((OCC, OCC_FIELDS), (QUAR, QUAR_FIELDS)):
         try:
             cat.load_table(name)
         except NoSuchTableError:
             cat.create_table(name, schema=_schema(fields))
+            continue
+        added = [col for col, ftype, _ in fields if add_column_if_missing(cat, col, ftype, name)]
+        t = cat.load_table(name)
+        if added and t.current_snapshot() is not None:
+            # Adicionar a coluna e so metadado, mas o upsert da pyiceberg 0.12 compara com os arquivos
+            # antigos sem a coluna e falha. Regravar uma vez (com a coluna nula) resolve; o snapshot
+            # anterior continua consultavel por time travel.
+            t.overwrite(t.scan().to_arrow())
 
 
 def _to_arrow(rows: list[dict], fields) -> pa.Table:
